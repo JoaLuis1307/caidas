@@ -72,6 +72,21 @@ Se admite cualquier terminación de línea (ninguna, LF o CRLF).
 Este ajuste selecciona perfiles de sensibilidad. La calibración del MPU6050 sigue
 siendo automática al encender: mantén el dispositivo inmóvil durante ese proceso.
 
+## Niveles del MAX30102 por serial (nodo)
+
+El sensor mantiene una ventana de 100 muestras a 100 Hz; el nivel cambia el brillo
+de los LED, el promedio de muestras, el rango del ADC y el umbral de detección de
+dedo, y se guarda para el siguiente reinicio:
+
+- `9`: **SUAVE** (dedo fino o poca perfusión): brillo 120, 8 muestras, rango 8192 nA, dedo IR ≥ 8000.
+- `0`: **NORMAL** (predeterminado): brillo 60, 4 muestras, rango 4096 nA, dedo IR ≥ 10000.
+- `f`: **FUERTE** (dedo grueso o mucha luz ambiente): brillo 200, 2 muestras, rango 16384 nA, dedo IR ≥ 15000.
+- `s`: consultar el nivel activo y los límites.
+
+Después del algoritmo se descartan las lecturas fuera de **40–180 BPM** y
+**85–100 % de SpO₂**: el monitor las marca como `(FUERA DE RANGO)` y por LoRa se
+envían como `NA`.
+
 ## Pruebas rápidas
 
 Desde la raíz del proyecto, con PowerShell y `g++` disponible:

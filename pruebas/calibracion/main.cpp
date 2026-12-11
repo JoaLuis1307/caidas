@@ -2,10 +2,12 @@
 #include "Preferences.h"
 #include "EstadoNodo.h"
 #include "CalibracionNodo.h"
+#include "CalibracionMAX.h"
 #include "DetectorCaidas.h"
 #include "MenuSerialNodo.h"
 #include "PulsadoresNodo.h"
 #include <cassert>
+#include <cstring>
 #include <iostream>
 
 // Servicios ajenos al detector y al monitor serial.
@@ -21,6 +23,8 @@ uint32_t baudLoRaNodo() { return 115200; }
 void reanudarTransmision() {}
 void pausarTransmision() {}
 void reiniciarConfiguracion(bool) {}
+// El sensor real no existe en este banco: el nivel MAX se simula aceptado.
+bool aplicarPerfilMAX(uint8_t, bool) { return true; }
 double latitudGPS() { return 0; }
 double longitudGPS() { return 0; }
 bool satelitesGPSValidos() { return false; }
@@ -128,4 +132,24 @@ int main() {
   comando("c"); assert(!datosNodo.caidas.auxilioManual);
   comando("t"); assert(ultimoEvento == "CAIDA" && !datosNodo.caidas.auxilioManual);
   std::cout << "OK: pulsador de auxilio, antirrebote, GPS pendiente, buzzer, cancelacion y comando u\n";
+
+  // Niveles y limites del MAX30102 (en este banco el sensor no existe).
+  reposo();
+  assert(perfilMAXValido(0) && perfilMAXValido(2) && !perfilMAXValido(3));
+  assert(strcmp(configuracionMAX(0).nombre, "SUAVE") == 0 && strcmp(configuracionMAX(2).nombre, "FUERTE") == 0);
+  assert(!bpmDentroDeRango(0) && !bpmDentroDeRango(BPM_MIN_VALIDO - 1) && bpmDentroDeRango(BPM_MIN_VALIDO));
+  assert(bpmDentroDeRango(BPM_MAX_VALIDO) && !bpmDentroDeRango(BPM_MAX_VALIDO + 1));
+  assert(!spo2DentroDeRango(SPO2_MIN_VALIDO - 1) && spo2DentroDeRango(SPO2_MIN_VALIDO));
+  assert(spo2DentroDeRango(SPO2_MAX_VALIDO) && !spo2DentroDeRango(SPO2_MAX_VALIDO + 1));
+  fijarPerfilMAXActivo(2); assert(perfilMAXActivo() == 2);
+  fijarPerfilMAXActivo(9); assert(perfilMAXActivo() == 2);
+  assert(guardarPerfilMAX(0) && perfilMAXGuardado() == 0);
+  assert(!guardarPerfilMAX(3));
+  Serial.salida.str(""); Serial.salida.clear();
+  comando("9");
+  assert(Serial.salida.str().find("MAX30102 NO DETECTADO") != std::string::npos);
+  Serial.salida.str(""); Serial.salida.clear();
+  comando("s");
+  assert(Serial.salida.str().find("MAX30102: NO DETECTADO") != std::string::npos);
+  std::cout << "OK: niveles MAX30102, rangos BPM/SpO2 y aviso sin sensor\n";
 }

@@ -1,5 +1,6 @@
 #include "EstadoNodo.h"
 #include "BiometriaNodo.h"
+#include "CalibracionMAX.h"
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
@@ -28,6 +29,10 @@ void calcularBiometria() {
     &datosNodo.biometria.bpmValido
   );
 
+  // El algoritmo puede devolver valores imposibles; se descartan fuera de rango.
+  if (!bpmDentroDeRango(datosNodo.biometria.bpm)) datosNodo.biometria.bpmValido = 0;
+  if (!spo2DentroDeRango(datosNodo.biometria.spo2)) datosNodo.biometria.spo2Valido = 0;
+
   datosNodo.biometria.ultimaBiometria = millis();
   if (!datosNodo.monitor.diagnosticoDetallado) return;
 
@@ -43,19 +48,27 @@ void calcularBiometria() {
 
   } else {
 
-    Serial.println("NO VALIDO");
+    Serial.print("NO VALIDO");
+    if (datosNodo.biometria.bpm > 0) {
+      Serial.printf(" (fuera de %ld-%ld BPM)", (long)BPM_MIN_VALIDO, (long)BPM_MAX_VALIDO);
+    }
+    Serial.println();
   }
 
   Serial.print("SPO2: ");
 
-  if (datosNodo.biometria.spo2Valido && datosNodo.biometria.spo2 > 0 && datosNodo.biometria.spo2 <= 100) {
+  if (datosNodo.biometria.spo2Valido && datosNodo.biometria.spo2 > 0) {
 
     Serial.print(datosNodo.biometria.spo2);
     Serial.println(" %");
 
   } else {
 
-    Serial.println("NO VALIDO");
+    Serial.print("NO VALIDO");
+    if (datosNodo.biometria.spo2 > 0) {
+      Serial.printf(" (fuera de %ld-%ld %%)", (long)SPO2_MIN_VALIDO, (long)SPO2_MAX_VALIDO);
+    }
+    Serial.println();
   }
 
   Serial.print("RED: ");
@@ -72,6 +85,8 @@ void leerMAX30102() {
   if (!datosNodo.biometria.maxDisponible) {
     return;
   }
+
+  const uint32_t umbralDedo = configuracionMAX(perfilMAXActivo()).umbralDedoIR;
 
   if (datosNodo.biometria.ultimaMuestraMAX && millis()-datosNodo.biometria.ultimaMuestraMAX > EDAD_MAX_MUESTRA) {
     datosNodo.biometria.indice = 0;
@@ -94,7 +109,7 @@ void leerMAX30102() {
 
     sensor.nextSample();
 
-    if (datosNodo.biometria.ir < UMBRAL_DEDO) {
+    if (datosNodo.biometria.ir < umbralDedo) {
 
       datosNodo.biometria.indice = 0;
       datosNodo.biometria.bpmValido = 0;
@@ -124,6 +139,34 @@ void leerMAX30102() {
   }
 }
 
+bool aplicarPerfilMAX(uint8_t perfil, bool guardar) {
+
+  if (!perfilMAXValido(perfil)) return false;
+  if (guardar && !guardarPerfilMAX(perfil)) return false;
+
+  fijarPerfilMAXActivo(perfil);
+  datosNodo.biometria.indice = 0;
+  datosNodo.biometria.bpmValido = 0;
+  datosNodo.biometria.spo2Valido = 0;
+
+  if (!datosNodo.biometria.maxDisponible) return true;
+
+  const ConfigMAX30102& configuracion = configuracionMAX(perfil);
+
+  sensor.setup(
+    configuracion.brilloLED,
+    configuracion.muestrasPromedio,
+    2,
+    configuracion.frecuenciaHz,
+    configuracion.anchoPulsoUS,
+    configuracion.rangoADCNanoA
+  );
+
+  sensor.clearFIFO();
+  mostrarCalibracionMAX();
+  return true;
+}
+
 void inicializarBiometria() {
   datosNodo.biometria.maxDisponible = sensor.begin(
     Wire,
@@ -132,18 +175,8 @@ void inicializarBiometria() {
 
   if (datosNodo.biometria.maxDisponible) {
 
-    sensor.setup(
-      60,
-      4,
-      2,
-      100,
-      411,
-      4096
-    );
-
-    sensor.clearFIFO();
-
     Serial.println("MAX30102 DETECTADO");
+    aplicarPerfilMAX(perfilMAXGuardado(), false);
 
   } else {
 

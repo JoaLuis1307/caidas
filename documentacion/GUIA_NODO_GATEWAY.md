@@ -278,6 +278,9 @@ Usa **115200 baudios en ambos monitores**. Los comandos aceptan mayúsculas y mi
 | `3` | MPU6050: aceleración, inclinación, giro, temperatura y detector. |
 | `4` | GPS: fix, satélites, coordenadas y enlace al mapa. |
 | `5` | LoRa: cola, intentos, resultados y última trama transmitida. |
+| `6` / `7` / `8` | Sensibilidad de caídas BAJA / MEDIA / ALTA (se guarda en Preferences). |
+| `9` / `0` / `f` | Nivel del MAX30102 SUAVE / NORMAL / FUERTE (se guarda en Preferences). |
+| `s` | Consultar perfil de caídas, umbrales y límites del MAX30102. |
 | `a` | Activar o desactivar la actualización automática del panel cada 3 segundos. |
 | `v` | Activar o desactivar diagnóstico detallado de sensores y radio. |
 | `r` | Reiniciar la configuración AT del radio local (diagnóstico). |
@@ -295,6 +298,20 @@ Si ya hay una posición válida, incluye las coordenadas. Si no, las envía cuan
 se consiga una posición válida, conservando el aviso de auxilio.
 
 El nodo inicia con transmisión habilitada y panel automático activo. `t` genera una alarma que también puede llegar al gateway y Cloud: úsalo como prueba controlada y termina con `c`.
+
+#### Niveles de calibración del MAX30102
+
+La frecuencia se mantiene en 100 Hz porque el algoritmo de SpO₂ trabaja con ventanas de 100 muestras (1 segundo). Solo cambian la corriente de los LED, el promedio de muestras, el rango del ADC y el umbral de detección de dedo.
+
+| Tecla | Nivel | Brillo LED | Promedio | Rango ADC | Dedo (IR) |
+|---|---|---|---|---|---|
+| `9` | SUAVE | 120 | 8 muestras | 8192 nA | ≥ 8000 |
+| `0` | NORMAL | 60 | 4 muestras | 4096 nA | ≥ 10000 |
+| `f` | FUERTE | 200 | 2 muestras | 16384 nA | ≥ 15000 |
+
+Usa **SUAVE** con dedos finos o baja perfusión; **FUERTE** si el dedo es grueso o hay mucha luz ambiente. El nivel se guarda en Preferences y se aplica al encender.
+
+Después del algoritmo se aplican límites de plausibilidad: **BPM 40–180** y **SpO₂ 85–100 %**. Una lectura fuera de ese rango se marca como no válida, se muestra en el monitor con `(FUERA DE RANGO)` y se transmite por LoRa como `NA`.
 
 ### 6.2. Gateway
 

@@ -1,6 +1,7 @@
 #include "EstadoNodo.h"
 #include "MenuSerialNodo.h"
 #include "BiometriaNodo.h"
+#include "CalibracionMAX.h"
 #include "GpsNodo.h"
 #include "LoRaNodo.h"
 #include "DetectorCaidas.h"
@@ -21,7 +22,8 @@ void mostrarMenuNodo() {
   Serial.println(F("t Probar alarma      c Cancelar alarma"));
   Serial.println(F("u Solicitar auxilio y enviar ubicacion (igual que boton 2)"));
   Serial.println(F("6 Sensibilidad BAJA  7 MEDIA  8 ALTA (se guarda)"));
-  Serial.println(F("s Consultar sensibilidad y umbrales de caida"));
+  Serial.println(F("9 MAX30102 SUAVE  0 NORMAL  f FUERTE (se guarda)"));
+  Serial.println(F("s Consultar sensibilidad, umbrales de caida y limites MAX30102"));
   Serial.println(F("v Diagnostico        m/? Mostrar este menu"));
   Serial.println(F("Telemetria: base 3 s + espera aleatoria. Panel cada 3 s. Monitor: 115200."));
   Serial.println(F("=============================================="));
@@ -41,15 +43,27 @@ const char* nombreEstadoCaida() {
 void mostrarMAXNodo() {
   Serial.print(F("MAX30102: "));
   if (!datosNodo.biometria.maxDisponible) { Serial.println(F("NO DETECTADO")); return; }
+  const ConfigMAX30102& nivelMAX = configuracionMAX(perfilMAXActivo());
   bool muestras = datosNodo.biometria.ultimaMuestraMAX && millis()-datosNodo.biometria.ultimaMuestraMAX <= EDAD_MAX_MUESTRA;
-  Serial.println(!muestras ? F("SIN MUESTRAS RECIENTES") :
-    (datosNodo.biometria.ir < UMBRAL_DEDO ? F("SIN DEDO") : F("MUESTREANDO")));
+  Serial.print(!muestras ? F("SIN MUESTRAS RECIENTES") :
+    (datosNodo.biometria.ir < nivelMAX.umbralDedoIR ? F("SIN DEDO") : F("MUESTREANDO")));
+  Serial.printf(" | nivel %s\n", nivelMAX.nombre);
   Serial.print(F("BPM: "));
-  if (biometriaReciente() && datosNodo.biometria.bpmValido && datosNodo.biometria.bpm>0 && datosNodo.biometria.bpm<=300) Serial.print(datosNodo.biometria.bpm); else Serial.print(F("NA"));
+  if (!biometriaReciente() || datosNodo.biometria.bpm <= 0) Serial.print(F("NA"));
+  else {
+    Serial.print(datosNodo.biometria.bpm);
+    if (!bpmDentroDeRango(datosNodo.biometria.bpm)) Serial.print(F(" (FUERA DE RANGO)"));
+  }
   Serial.print(F(" | SpO2: "));
-  if (biometriaReciente() && datosNodo.biometria.spo2Valido && datosNodo.biometria.spo2>0 && datosNodo.biometria.spo2<=100) { Serial.print(datosNodo.biometria.spo2); Serial.print(F(" %")); }
-  else Serial.print(F("NA"));
+  if (!biometriaReciente() || datosNodo.biometria.spo2 <= 0) Serial.print(F("NA"));
+  else {
+    Serial.print(datosNodo.biometria.spo2); Serial.print(F(" %"));
+    if (!spo2DentroDeRango(datosNodo.biometria.spo2)) Serial.print(F(" (FUERA DE RANGO)"));
+  }
   Serial.printf(" | IR=%lu RED=%lu | ventana=%d/%d\n", (unsigned long)datosNodo.biometria.ir, (unsigned long)datosNodo.biometria.red, datosNodo.biometria.indice, NUM_MUESTRAS);
+  Serial.printf("Limites BPM %ld-%ld | SpO2 %ld-%ld %% | dedo IR >= %lu\n",
+    (long)BPM_MIN_VALIDO, (long)BPM_MAX_VALIDO, (long)SPO2_MIN_VALIDO, (long)SPO2_MAX_VALIDO,
+    (unsigned long)nivelMAX.umbralDedoIR);
   if (datosNodo.biometria.ultimaBiometria) Serial.printf("Ultimo calculo hace %lu ms\n", (unsigned long)(millis()-datosNodo.biometria.ultimaBiometria));
 }
 
@@ -128,7 +142,13 @@ void atenderMonitorNodo() {
         Serial.println(F("ERROR: no se pudo guardar la sensibilidad; perfil sin cambios"));
       }
     }
-    else if (c=='s') mostrarCalibracionNodo();
+    else if (c=='9' || c=='0' || c=='f') {
+      uint8_t perfil = (c=='9') ? (uint8_t)PerfilMAX30102::SUAVE :
+        (c=='0' ? (uint8_t)PerfilMAX30102::NORMAL : (uint8_t)PerfilMAX30102::FUERTE);
+      if (!datosNodo.biometria.maxDisponible) Serial.println(F("MAX30102 NO DETECTADO: nivel sin cambios"));
+      else if (!aplicarPerfilMAX(perfil)) Serial.println(F("ERROR: no se pudo guardar el nivel MAX30102; nivel sin cambios"));
+    }
+    else if (c=='s') { mostrarCalibracionNodo(); mostrarCalibracionMAX(); }
     else if (c=='m' || c=='?') mostrarMenuNodo();
     else if (c=='p') { datosNodo.monitor.vistaPanel=1; mostrarPanelNodo(); }
     else if (c=='a') { datosNodo.monitor.panelAutomatico=!datosNodo.monitor.panelAutomatico; Serial.println(datosNodo.monitor.panelAutomatico ? F("PANEL AUTOMATICO ON") : F("PANEL AUTOMATICO OFF")); }
