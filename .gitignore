@@ -1,0 +1,32 @@
+# Credenciales locales (NO subir)
+arduino_secrets.h
+*.secrets.h
+.env
+
+# Salidas de verificacion y compilacion
+.verificacion/
+build/
+*.bin
+*.elf
+*.map
+*.hex
+*.o
+*.d
+*.a
+*.exe
+*.log
+
+# Archivos comprimidos / respaldos
+*.rar
+*.zip
+*.7z
+*.tar
+*.gz
+
+# Entorno / editores
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store

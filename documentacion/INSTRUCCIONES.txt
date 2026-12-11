@@ -1,0 +1,108 @@
+PANEL DE CONTROL: NODO(S) ESP32-C3 Y GATEWAY ESP8266
+
+1. MISMO PROGRAMA PARA D1 Y D2
+
+Abra firmware/Nodo_ESP32C3_Diagnostico/ConfigNodo.h y cambie SOLO:
+  #define NODO_ID 1
+
+Use 1 para D1 y 2 para D2. Compile y cargue el mismo sketch en cada placa.
+La direccion AT se ajusta automaticamente al ID. El destino es gateway=100.
+El gateway actual recibe origen 1 y 2 y guarda sus datos por separado.
+Cargue tambien el gateway actualizado: el destino anterior 2 cambio a 100.
+
+2. DATOS PRINCIPALES POR LORA CADA 3 SEGUNDOS
+
+Formato compacto de nueve campos:
+  V2;EVENTO;SEQ;BPM;SPO2;CAIDA;GPS;LAT;LON
+
+Ejemplo de formato (no es una lectura real):
+  V2;DATA;15;75;98;0;1;4.600000;-74.000000
+
+NA significa medida no disponible. Las caidas, SOS y cancelaciones tienen prioridad.
+Pulsador 2 (GPIO8) o comando u: solicitar auxilio y enviar coordenadas si hay GPS.
+Sin GPS, el aviso sale primero y las coordenadas se envian cuando esten disponibles.
+Pulsador 1 (GPIO0) o comando c: cancelar la alarma. g consulta solo la ubicacion.
+Actualizar primero el gateway y despues los nodos para reconocer el evento SOS.
+El MPU6050 sigue detectando caidas; sus ejes y temperatura se ven en el nodo.
+D2 tiene un desfase inicial de 1500 ms para reducir coincidencias de radio.
+El gateway tambien acepta el payload anterior de 13 campos, con origen 1 o 2.
+
+3. VINCULAR EL DASHBOARD AL THING DEL GATEWAY
+
+Widget                 Variable        Tipo de variable Cloud
+BPM D1                 bpmD1           Integer Number
+SpO2 D1                spo2D1          Integer Number
+UBICACION D1           ubicacionD1     Location (CloudLocation)
+BPM D1 HISTORIAL        bpmD1           La misma variable del indicador
+BPM D2                 bpmD2           Integer Number
+SpO2 D2                spo2D2          Integer Number
+UBICACION D2           ubicacionD2     Location (CloudLocation)
+BPM D2 HISTORIAL        bpmD2           La misma variable del indicador
+AVISOS                 avisos          Character String
+
+Cree ademas las seis banderas Boolean:
+  conectadoD1, conectadoD2, gpsValidoD1, gpsValidoD2, caidaD1, caidaD2
+
+Son 13 propiedades nuevas, todas Read Only. Los numeros se publican cada 3 s;
+ubicaciones, banderas y avisos, al cambiar. El Thing debe admitir esa cantidad.
+Los nombres distinguen mayusculas/minusculas. En Edit del dashboard, abra cada
+widget y seleccione su variable; el titulo del widget no configura esa asociacion.
+
+Este perfil reemplaza las 17 propiedades del firmware anterior, pero el
+gateway tambien publica las 7 propiedades antiguas (bpm_t1, oxino_t1,
+bpm_t2, oxigeno_t2, ubicacion_t1, ubicacion_t2, texto_aviso) para no
+romper dashboards ya creados. Use el menu 5 para verificarlo.
+Para los mapas cree Location, no dos numeros sueltos de latitud/longitud.
+Los historiales usan las mismas variables BPM y se llenan al recibir/publicar datos.
+El widget AVISOS es de lectura: no envia comandos ni cancela alarmas.
+
+4. DATOS NO DISPONIBLES
+
+BPM/SpO2 = -1 indica no disponible. No se inventan medidas para llenar el panel.
+Despues de mas de 12 s sin telemetria valida de un nodo, su conectadoDX pasa a
+false y se invalida su biometria. El otro nodo conserva su estado independiente.
+Una desconexion no cancela la ultima alarma conocida del nodo.
+El mapa conserva el ultimo fix real al perder GPS o enlace. Use gpsValidoDX para
+saber si sigue vigente. Antes del primer fix, (0,0) es el valor inicial, no una medida.
+Si tiene un solo nodo, el segundo permanece sin datos; no se duplican medidas.
+
+5. CONFIGURACION LOCAL
+
+Monitor serial de ambas placas: 115200 baudios.
+Nodo: ESP32C3 Dev Module, USB CDC On Boot = Enabled.
+Gateway: ESP8266 D1 mini.
+UART LoRa nodo: RX GPIO6 / TX GPIO7, 115200 baudios (o 9600).
+UART LoRa gateway: RX D6/GPIO12 / TX D5/GPIO14, 9600 baudios (o 115200).
+El firmware prueba ambas velocidades: si el primer AT no responde, muestra
+"LORA: probando UART ... baudios" y reintenta. Al terminar muestra
+"LORA LISTO - UART ... - PARAMETROS VERIFICADOS".
+Si sale "AT TIMEOUT EN PASO: 0", revise alimentacion 3.3 V, GND comun y
+que TX del radio vaya a RX de la placa y RX del radio a TX de la placa.
+Ambos radios: 433000000 Hz, NETWORKID=6, PARAMETER=9,7,1,12 y la misma clave.
+
+Complete LOCALMENTE firmware/Gateway_ESP8266_Diagnostico/arduino_secrets.h con:
+  SECRET_SSID, SECRET_OPTIONAL_PASS, SECRET_DEVICE_KEY,
+  DEVICE_LOGIN_NAME (Device ID), CLOUD_THING_ID (Thing ID).
+
+Asocie el ESP8266 al Thing y cree las 13 propiedades antes de probar Cloud.
+Sin credenciales, LoRa y los menus funcionan. No se ha verificado una sesion real
+con su cuenta ni se ha cargado este firmware en las placas desde esta sesion.
+
+6. MENU SERIAL
+
+Ambos: m=menu, 1/p=resumen, a=panel automatico, v=diagnostico.
+Nodo: 2=MAX, 3=MPU, 4=GPS, 5=LoRa, e=reanudar, d=pausar,
+      h=HOLA, g=solicitar GPS, t=alarma de prueba, c=cancelar,
+      r=reiniciar configuracion AT del radio.
+Gateway: 2=medidas, 3=GPS, 4=LoRa, 5=Cloud, 6=seleccionar D1, 7=seleccionar D2,
+      r=reiniciar configuracion AT del radio, w=escanear Wi-Fi.
+El menu 5 muestra el codigo status del Wi-Fi y su explicacion. Si no conecta,
+use w: la SSID configurada debe aparecer en 2.4 GHz con cifrado WPA2-AES.
+TX OK LOCAL confirma el radio local. RX OK D1/D2 en gateway confirma recepcion.
+No hay ACK de aplicacion remoto.
+
+GUIA COMPLETA: documentacion/GUIA_NODO_GATEWAY.md
+PRUEBA DEL ENLACE LORA EN PC: .\pruebas\verificar_lora.ps1
+PRUEBA WIFI MINIMA ESP8266: pruebas\WiFiTest\WiFiTest.ino (usa copia local de
+arduino_secrets.h; no comparta esa carpeta)
+REGISTROS: ../.verificacion/pruebas-panel.log y compilacion-panel-*.log

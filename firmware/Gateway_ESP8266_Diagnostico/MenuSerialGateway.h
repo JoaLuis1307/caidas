@@ -1,0 +1,9 @@
+#pragma once
+#include <Arduino.h>
+void mostrarMenu();
+void mostrarSensores();
+void mostrarGPS();
+void mostrarLoRa();
+void mostrarCloud();
+void mostrarPanel();
+void atenderMonitor();
